@@ -20,6 +20,9 @@ def main():
         f"--add-data=theme.py{sep}.",
         f"--add-data=pages{sep}pages",
         f"--add-data=logo.ico{sep}.",
+        f"--add-data=background.jpg{sep}.",
+        f"--add-data=background.mp4{sep}.",
+        f"--add-data=.streamlit{sep}.streamlit",
         "run_app.py"
     ]
     

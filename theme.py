@@ -1,7 +1,147 @@
+import html
+import sys
+import os
+import base64
 import streamlit as st
 from datetime import datetime
-import math
-import html
+
+@st.cache_data
+def get_base64_media(file_path):
+    """Finds the media file whether running via streamlit run or packaged PyInstaller."""
+    if not os.path.exists(file_path) and hasattr(sys, "_MEIPASS"):
+        file_path = os.path.join(sys._MEIPASS, file_path)
+    if not os.path.exists(file_path):
+        return None
+    with open(file_path, "rb") as f:
+        return base64.b64encode(f.read()).decode()
+
+def apply_background_and_wakelock(bg_file="background.jpg", enable_wakelock=False):
+    """
+    Sets a full-screen static image (.jpg/.png) or looping video (.mp4) background,
+    and injects an on-screen 2x2 pixel moving canvas/video stream + CSS pixel shifter
+    so the Smart TV never sleeps even when using a static .jpg background.
+    """
+    b64_data = get_base64_media(bg_file)
+    
+    if b64_data:
+        ext = bg_file.split(".")[-1].lower()
+        
+        if ext == "mp4":
+            st.markdown(f"""
+                <style>
+                    .stApp {{
+                        background: transparent !important;
+                    }}
+                    #bg-video-wrap {{
+                        position: fixed;
+                        top: 0;
+                        left: 0;
+                        width: 100vw;
+                        height: 100vh;
+                        z-index: -1;
+                        overflow: hidden;
+                        pointer-events: none;
+                    }}
+                    #bg-video-wrap video {{
+                        width: 100%;
+                        height: 100%;
+                        object-fit: cover;
+                        filter: brightness(0.45);
+                    }}
+                </style>
+                <div id="bg-video-wrap">
+                    <video autoplay loop muted playsinline>
+                        <source src="data:video/mp4;base64,{b64_data}" type="video/mp4">
+                    </video>
+                </div>
+            """, unsafe_allow_html=True)
+        else:
+            mime = "image/png" if ext == "png" else "image/jpeg"
+            st.markdown(f"""
+                <style>
+                    .stApp {{
+                        background: linear-gradient(rgba(10, 14, 23, 0.55), rgba(10, 14, 23, 0.55)),
+                                    url("data:{mime};base64,{b64_data}") !important;
+                        background-size: cover !important;
+                        background-position: center !important;
+                        background-repeat: no-repeat !important;
+                        background-attachment: fixed !important;
+                    }}
+                </style>
+            """, unsafe_allow_html=True)
+
+    # Frosted glass card styling + pure-CSS 2x2 moving pixel in the corner (zero JS needed)
+    st.markdown("""
+        <style>
+            .spa-grid-card, .spa-card {
+                background: rgba(15, 20, 30, 0.72) !important;
+                backdrop-filter: blur(8px) !important;
+                -webkit-backdrop-filter: blur(8px) !important;
+            }
+            @keyframes tvKeepAwakePixel {
+                0%   { transform: translate(0px, 0px); background-color: rgba(255, 255, 255, 0.02); }
+                50%  { transform: translate(2px, 2px); background-color: rgba(0, 255, 255, 0.03); }
+                100% { transform: translate(0px, 0px); background-color: rgba(255, 255, 255, 0.02); }
+            }
+            #tv-awake-pixel {
+                position: fixed;
+                bottom: 2px;
+                right: 2px;
+                width: 2px;
+                height: 2px;
+                z-index: 99999;
+                pointer-events: none;
+                animation: tvKeepAwakePixel 3s infinite linear;
+            }
+        </style>
+        <div id="tv-awake-pixel"></div>
+    """, unsafe_allow_html=True)
+
+    # Hardware Media Decoder + Navigator WakeLock for Amazon Fire TV
+    if enable_wakelock:
+        wakelock_html = """
+        <!DOCTYPE html>
+        <html>
+        <body style="margin:0; padding:0; overflow:hidden; background:transparent;">
+            <video id="keep-awake-video" width="2" height="2" muted loop playsinline autoplay
+                   style="opacity: 0.02; position: fixed; bottom: 0; right: 0;"></video>
+            <script>
+                // 1. HTML5 Screen Wake Lock API
+                let wakeLock = null;
+                async function requestWakeLock() {
+                    try {
+                        if ('wakeLock' in navigator) {
+                            wakeLock = await navigator.wakeLock.request('screen');
+                        }
+                    } catch (e) {}
+                }
+                requestWakeLock();
+                document.addEventListener('visibilitychange', () => {
+                    if (document.visibilityState === 'visible') requestWakeLock();
+                });
+
+                // 2. On-screen 2x2 Canvas-to-Video stream (engages hardware media decoder)
+                const canvas = document.createElement('canvas');
+                canvas.width = 4;
+                canvas.height = 4;
+                const ctx = canvas.getContext('2d');
+                let step = 0;
+                setInterval(() => {
+                    step = (step + 1) % 255;
+                    ctx.fillStyle = `rgb(${step}, ${255 - step}, 128)`;
+                    ctx.fillRect(0, 0, 4, 4);
+                }, 500);
+
+                const video = document.getElementById('keep-awake-video');
+                if (canvas.captureStream) {
+                    video.srcObject = canvas.captureStream(2);
+                    video.play().catch(() => {});
+                }
+            </script>
+        </body>
+        </html>
+        """
+        st.iframe(wakelock_html, height=2, width=2)
 
 def cleanup_expired_assignments(assignments_table, history_table=None, timeout_minutes=60):
     """
@@ -234,7 +374,9 @@ def render_breakroom_grid(assignments):
 def apply_theme(hide_sidebar=False, compact_top=False):
     if not hide_sidebar:
         render_sidebar()
-
+    
+    apply_background_and_wakelock(bg_file="background.mp4", enable_wakelock=compact_top)
+    
     top_space_css = """
         [data-testid="stHeader"] {
             background: transparent !important;
@@ -267,8 +409,46 @@ def apply_theme(hide_sidebar=False, compact_top=False):
     <style>
         {top_space_css}
 
+        /* 1. Thicker, brighter horizontal separators (st.divider / hr) */
+        hr, [data-testid="stDivider"] hr {{
+            border: none !important;
+            border-top: 2px solid rgba(255, 255, 255, 0.75) !important;
+            opacity: 1 !important;
+        }}
+
+        /* 2. Thicker, brighter border outlines for st.form and bordered st.container boxes */
+        [data-testid="stForm"],
+        [data-testid="stVerticalBlockBorderWrapper"] {{
+            border: 2px solid rgba(255, 255, 255, 0.8) !important;
+            border-radius: 12px !important;
+            background: rgba(15, 20, 30, 0.55) !important;
+            backdrop-filter: blur(6px) !important;
+            -webkit-backdrop-filter: blur(6px) !important;
+        }}
+
+        /* 3. Brighter outlines on buttons (Add to Shift, Remove, Assign to Room, Clear Room) */
+        [data-testid="stBaseButton-secondary"],
+        [data-testid="stFormSubmitButton"] button,
+        .stButton > button {{
+            border: 1.5px solid rgba(255, 255, 255, 0.8) !important;
+            background-color: rgba(20, 26, 38, 0.85) !important;
+            color: #ffffff !important;
+            font-weight: 600 !important;
+        }}
+        .stButton > button:hover,
+        [data-testid="stFormSubmitButton"] button:hover {{
+            border-color: #ffffff !important;
+            background-color: rgba(255, 255, 255, 0.15) !important;
+        }}
+
+        /* 4. Subtle crisp border around text inputs and dropdowns so they pop against the background */
+        [data-baseweb="input"],
+        [data-baseweb="select"] > div {{
+            border: 1px solid rgba(255, 255, 255, 0.45) !important;
+        }}
+
         .spa-card {{
-            border: 2px solid currentColor !important;
+            border: 2px solid #ffffff !important;
             border-radius: 12px !important;
             margin-bottom: 1.2vh !important;
         }}

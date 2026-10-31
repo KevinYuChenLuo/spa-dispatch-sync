@@ -28,10 +28,12 @@ if __name__ == "__main__":
     main_script = os.path.join(bundled_dir, "main.py")
 
     sys.argv = [
-        "streamlit",
-        "run",
-        main_script,
-        "--global.developmentMode=false",
-        "--server.headless=false",
-    ]
+    "streamlit",
+    "run",
+    main_script,
+    "--global.developmentMode=false",
+    "--server.headless=true",
+    "--server.address=0.0.0.0",
+    "--theme.base=dark",
+]
     sys.exit(stcli.main())
