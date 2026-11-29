@@ -23,6 +23,7 @@ def main():
         f"--add-data=background.jpg{sep}.",
         f"--add-data=background.mp4{sep}.",
         f"--add-data=.streamlit{sep}.streamlit",
+        f"--add-data=chime.mp3{sep}.",
         "run_app.py"
     ]
     

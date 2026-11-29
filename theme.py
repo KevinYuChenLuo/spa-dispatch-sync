@@ -5,6 +5,8 @@ import base64
 import streamlit as st
 from datetime import datetime
 
+AUTO_CLEAR_MINUTES = 30
+
 @st.cache_data
 def get_base64_media(file_path):
     """Finds the media file whether running via streamlit run or packaged PyInstaller."""
@@ -14,6 +16,12 @@ def get_base64_media(file_path):
         return None
     with open(file_path, "rb") as f:
         return base64.b64encode(f.read()).decode()
+
+def resolve_asset_path(file_path):
+    """Finds bundled assets whether running locally or via PyInstaller."""
+    if not os.path.exists(file_path) and hasattr(sys, "_MEIPASS"):
+        file_path = os.path.join(sys._MEIPASS, file_path)
+    return file_path if os.path.exists(file_path) else None
 
 def apply_background_and_wakelock(bg_file="background.jpg", enable_wakelock=False):
     """
@@ -143,7 +151,7 @@ def apply_background_and_wakelock(bg_file="background.jpg", enable_wakelock=Fals
         """
         st.iframe(wakelock_html, height=2, width=2)
 
-def cleanup_expired_assignments(assignments_table, history_table=None, timeout_minutes=60):
+def cleanup_expired_assignments(assignments_table, history_table=None, timeout_minutes=AUTO_CLEAR_MINUTES):
     """
     Removes any room assignment older than timeout_minutes (default 60 mins).
     Returns True if any expired rooms were removed so the caller can trigger st.rerun() if needed.
@@ -445,6 +453,10 @@ def apply_theme(hide_sidebar=False, compact_top=False):
         [data-baseweb="input"],
         [data-baseweb="select"] > div {{
             border: 1px solid rgba(255, 255, 255, 0.45) !important;
+        }}
+
+        [data-testid="stAudio"] {{
+            display: none !important;
         }}
 
         .spa-card {{

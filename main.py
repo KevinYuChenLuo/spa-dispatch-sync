@@ -209,8 +209,7 @@ st.subheader("Current Active Rooms")
 
 @st.fragment(run_every=2)
 def live_active_rooms():
-    # Automatically clear any room that has reached 60 minutes
-    if theme.cleanup_expired_assignments(assignments_table, timeout_minutes=60):
+    if theme.cleanup_expired_assignments(assignments_table, timeout_minutes=theme.AUTO_CLEAR_MINUTES):
         st.rerun()
 
     active_assignments = assignments_table.all()
@@ -237,9 +236,9 @@ def live_active_rooms():
             assigned_str = assignment.get("assigned_at")
             if assigned_str:
                 elapsed_sec = (now - datetime.fromisoformat(assigned_str)).total_seconds()
-                remaining_sec = max(0, int(60 * 60 - elapsed_sec))
+                remaining_sec = max(0, int(theme.AUTO_CLEAR_MINUTES * 60 - elapsed_sec))
             else:
-                remaining_sec = 60 * 60
+                remaining_sec = theme.AUTO_CLEAR_MINUTES * 60
                 
             mins, secs = divmod(remaining_sec, 60)
             countdown_str = f"{mins:02d}:{secs:02d}"
